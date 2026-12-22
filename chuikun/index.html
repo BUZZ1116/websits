@@ -27,7 +27,7 @@ $('submitOrder').addEventListener('click',async()=>{
  const total=items.reduce((a,x)=>a+x.小計,0);
  if(!confirm('確認送出訂單，金額 NT$ '+total.toLocaleString('zh-TW')+'？'))return;
  const id='CK-'+crypto.randomUUID();
- const rows=items.map(item=>({id,name:safeCell($('buyer').value),tel:safeCell($('phone').value),passwd:'','Product name':item.商品,quantity:String(item.數量),date:$('date').value,notes:safeCell($('note').value)}));
+ const rows=items.map(item=>({id,name:safeCell($('buyer').value),tel:safeCell($('phone').value),passwd:'','Product name':item.商品,quantity:String(item.數量),date:$('date').value,notes:safeCell($('note').value),price:String(item.單價),total:String(item.小計)}));
  submitting=true;const controls=[...document.querySelectorAll('button,input,textarea,select')].filter(el=>!el.disabled);controls.forEach(el=>el.disabled=true);status.textContent='訂單傳送中…';
  try{
  const response=await fetch(ORDER_API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:rows}),credentials:'omit',referrerPolicy:'no-referrer'});
