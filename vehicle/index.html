@@ -18,7 +18,7 @@ header button{color:#163258;padding:6px 9px} @media(max-width:600px){header smal
 <section><div class="bar"><h2>登記紀錄</h2><button id="refresh" title="重新整理" aria-label="重新整理"><i data-i="refresh"></i></button><button class="primary" id="add"><i data-i="plus"></i>新增登記</button></div>
 <div class="bar filters"><div class="search"><i data-i="search"></i><input type=search id="q" placeholder="搜尋車號、使用者、分機、用途或備註" aria-label="搜尋"></div><select id="vehicle" aria-label="車號"><option value="">全部車輛</option></select><input type=date id="day" aria-label="篩選日期"><select id="slot" aria-label="時段"><option value="">全部時段</option><option>全天</option><option>上半天</option><option>下半天</option></select><button class="plain" id="resetBtn">清除篩選</button></div>
 <div class="scroll"><table><thead><tr><th>車號</th><th>使用者</th><th>分機</th><th>日期</th><th>時段</th><th>用途</th><th>操作</th></tr></thead><tbody></tbody></table></div><div id="msg">讀取中…</div><div class="bar foot"><span id="count"></span><button id="prev">上一頁</button><span id="page"></span><button id="next">下一頁</button></div></section></main>
-<dialog id="config"><h2>連接車輛登記工作表</h2><p>請貼上 SheetDB API 網址。系統會自動選用「車輛登記工作表」，網址只保留在這個頁面的記憶體中，重新整理後需再次輸入。</p><form id="connect"><label>SheetDB API 網址<input id="endpoint" type="password" required autocomplete="off" placeholder="https://sheetdb.io/api/v1/…"></label><p id="warning" class="error"></p><div class="row"><button type="button" id="cancelConfig">取消</button><button class="primary">連接</button></div></form></dialog><dialog id="record"><div class="row"><h2 id="title"></h2><button class="plain" id="closeBtn" aria-label="關閉">✕</button></div><form><div class="grid"></div><div class="error" role=alert></div><div class="row" id="actions"></div></form></dialog><datalist id="cars"></datalist>
+<dialog id="config"><h2>連接車輛登記工作表</h2><p>請貼上 SheetDB API 網址。系統會自動選用「車輛登記工作表」，連接成功後會在此瀏覽器記住網址，下次開啟時自動連線。共用裝置請在使用後清除設定。</p><form id="connect"><label>SheetDB API 網址<input id="endpoint" type="password" required autocomplete="off" placeholder="https://sheetdb.io/api/v1/…"></label><p id="warning" class="error"></p><div class="row"><button type="button" id="forget">清除設定</button><button type="button" id="cancelConfig">取消</button><button class="primary">連接</button></div></form></dialog><dialog id="record"><div class="row"><h2 id="title"></h2><button class="plain" id="closeBtn" aria-label="關閉">✕</button></div><form><div class="grid"></div><div class="error" role=alert></div><div class="row" id="actions"></div></form></dialog><datalist id="cars"></datalist>
 <script>
 const $=s=>document.querySelector(s), paths={
 car:'M3 11l2-6h14l2 6v8h-3v-2H6v2H3zM3 11h18M6 14h2m8 0h2',
@@ -54,12 +54,13 @@ function render(){
  msg.hidden=!!list.length;msg.textContent=sync.textContent==='同步失敗'?'無法讀取工作表，請重新整理。':'查無登記紀錄'
 }
 async function reload(){
- refresh.disabled=true;sync.textContent='正在同步資料'
+ refresh.disabled=true;$('#settings').disabled=true;sync.textContent='正在同步資料'
  try{rows=(await api()).sort((a,b)=>date(b.data).localeCompare(date(a.data)))
  const old=vehicle.value;vehicle.length=1;cars.innerHTML=''
  for(let v of new Set(rows.map(x=>x.num))){vehicle.add(new Option(v,v));cars.append(new Option(v,v));if(v===old)vehicle.value=v}
  sync.textContent='✓ 已同步 Google 試算表'
- }catch{sync.textContent='同步失敗'}finally{refresh.disabled=false;render()}
+ try{localStorage.setItem(storageKey,base)}catch{sync.textContent='已同步，瀏覽器無法記住設定'}
+ }catch{sync.textContent='同步失敗'}finally{refresh.disabled=false;$('#settings').disabled=false;render()}
 }
 for(const el of [q,day,slot,vehicle])el.oninput=()=>{p=1;render()}
 resetBtn.onclick=()=>{q.value=day.value=slot.value=vehicle.value='';p=1;render()}
@@ -101,6 +102,7 @@ function openRecord(mode,x){
  }
 }
 
+const storageKey='vehicle.sheetdb.v1'
 let base=''
 const configBox=$('#config'),urlInput=$('#endpoint')
 function configure(){
@@ -123,6 +125,24 @@ add.onclick=()=>base?openRecord('add'):configure()
 sync.textContent='尚未連接'
 render()
 msg.textContent='請點選「資料來源」連接工作表'
-configure()
+$('#forget').onclick=()=>{
+ try{localStorage.removeItem(storageKey)}catch{}
+ location.reload()
+}
+async function startConnection(){
+ const id=new URLSearchParams(location.hash.slice(1)).get('vehicle')
+ if(id!==null)history.replaceState(null,'',location.pathname+location.search)
+ if(id&&/^[a-zA-Z0-9_-]{1,80}$/.test(id)){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id))
+ if(Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')==='f9217440db183f21f86198968d98421ab9e28674be04a4653d3f4645bc613c32')base='https://sheetdb.io/api/v1/'+id
+ }
+ if(!base)try{
+ const saved=localStorage.getItem(storageKey)
+ if(/^https:\/\/sheetdb\.io\/api\/v1\/[a-zA-Z0-9_-]+$/.test(saved))base=saved
+ }catch{}
+ if(base)await reload()
+ else configure()
+}
+startConnection().catch(configure)
 
 </script></html>
